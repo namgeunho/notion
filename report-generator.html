@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>트레이딩 리포트 자동생성</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+    background: #f5f5f3;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    border: 1px solid #e8e8e6;
+    padding: 32px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.07);
+  }
+
+  /* Header */
+  .logo { font-size: 28px; margin-bottom: 8px; }
+  .card-title { font-size: 20px; font-weight: 600; color: #1a1a1a; margin-bottom: 4px; }
+  .card-desc { font-size: 13px; color: #999; margin-bottom: 24px; }
+
+  /* Year selector */
+  .year-row {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #f7f7f5; border-radius: 10px; padding: 12px 16px;
+    margin-bottom: 20px;
+  }
+  .year-label { font-size: 13px; color: #888; }
+  .year-val { font-size: 22px; font-weight: 600; color: #1a1a1a; }
+  .year-btns { display: flex; gap: 6px; }
+  .year-btn {
+    width: 30px; height: 30px; border-radius: 8px;
+    border: 1px solid #e0e0de; background: #fff;
+    font-size: 16px; cursor: pointer; display: flex;
+    align-items: center; justify-content: center;
+    color: #555; transition: background 0.15s;
+  }
+  .year-btn:hover { background: #f0f0ee; }
+
+  /* Main button */
+  .btn-generate {
+    width: 100%; padding: 14px;
+    background: #2563eb; color: #fff;
+    border: none; border-radius: 10px;
+    font-size: 15px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+    margin-bottom: 20px;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+  }
+  .btn-generate:hover { background: #1d4ed8; }
+  .btn-generate:disabled { background: #93aee8; cursor: not-allowed; }
+
+  /* Divider */
+  hr { border: none; border-top: 1px solid #f0f0ee; margin-bottom: 20px; }
+
+  /* Steps */
+  .steps { display: flex; flex-direction: column; gap: 16px; }
+  .step {}
+  .step-row { display: flex; align-items: center; gap: 10px; margin-bottom: 3px; }
+  .dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: #ddd; flex-shrink: 0; transition: background 0.3s;
+  }
+  .dot.run   { background: #fbbf24; animation: blink 0.8s infinite; }
+  .dot.ok    { background: #22c55e; }
+  .dot.skip  { background: #94a3b8; }
+  .dot.err   { background: #ef4444; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .step-title { font-size: 14px; font-weight: 500; color: #1a1a1a; }
+  .step-sub   { font-size: 12px; color: #999; margin-left: 20px; margin-top: 1px; }
+
+  /* Month grid */
+  .month-grid {
+    display: grid; grid-template-columns: repeat(6, 1fr);
+    gap: 4px; margin-left: 20px; margin-top: 6px;
+  }
+  .m-chip {
+    text-align: center; font-size: 11px; font-weight: 500;
+    padding: 4px 2px; border-radius: 5px;
+    background: #f3f4f6; color: #9ca3af;
+    border: 1px solid #e5e7eb;
+    transition: all 0.2s;
+  }
+  .m-chip.active { background: #fef3c7; color: #d97706; border-color: #fcd34d; }
+  .m-chip.done   { background: #dcfce7; color: #16a34a; border-color: #86efac; }
+  .m-chip.exist  { background: #e0e7ff; color: #4f46e5; border-color: #a5b4fc; }
+
+  /* Step 3: link area */
+  .notion-link {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 12px; color: #2563eb;
+    background: #eff6ff; border: 1px solid #bfdbfe;
+    border-radius: 6px; padding: 4px 10px;
+    text-decoration: none; margin-left: 20px; margin-top: 5px;
+  }
+  .notion-link:hover { background: #dbeafe; }
+
+  /* Footer */
+  .footer { margin-top: 24px; font-size: 11px; color: #ccc; text-align: center; }
+
+  /* Hidden */
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo">📊</div>
+  <div class="card-title">트레이딩 리포트 자동생성</div>
+  <div class="card-desc">연간 리포트와 1~12월 월간 리포트를 한 번에 만듭니다</div>
+
+  <div class="year-row">
+    <div>
+      <div class="year-label">생성할 연도</div>
+      <div class="year-val" id="year-display">2026</div>
+    </div>
+    <div class="year-btns">
+      <button class="year-btn" onclick="changeYear(-1)">&#8722;</button>
+      <button class="year-btn" onclick="changeYear(1)">&#43;</button>
+    </div>
+  </div>
+
+  <button class="btn-generate" id="gen-btn" onclick="startGenerate()">
+    <span>🚀</span> 리포트 만들기
+  </button>
+
+  <div id="progress" class="hidden">
+    <hr>
+    <div class="steps">
+
+      <div class="step" id="step1">
+        <div class="step-row">
+          <div class="dot" id="d1"></div>
+          <div class="step-title" id="t1">대기 중</div>
+        </div>
+        <div class="step-sub" id="s1"></div>
+        <div id="l1"></div>
+      </div>
+
+      <div class="step" id="step2">
+        <div class="step-row">
+          <div class="dot" id="d2"></div>
+          <div class="step-title" id="t2">대기 중</div>
+        </div>
+        <div class="step-sub" id="s2"></div>
+        <div class="month-grid" id="mgrid">
+          <div class="m-chip" id="m1">1월</div>
+          <div class="m-chip" id="m2">2월</div>
+          <div class="m-chip" id="m3">3월</div>
+          <div class="m-chip" id="m4">4월</div>
+          <div class="m-chip" id="m5">5월</div>
+          <div class="m-chip" id="m6">6월</div>
+          <div class="m-chip" id="m7">7월</div>
+          <div class="m-chip" id="m8">8월</div>
+          <div class="m-chip" id="m9">9월</div>
+          <div class="m-chip" id="m10">10월</div>
+          <div class="m-chip" id="m11">11월</div>
+          <div class="m-chip" id="m12">12월</div>
+        </div>
+      </div>
+
+      <div class="step" id="step3">
+        <div class="step-row">
+          <div class="dot" id="d3"></div>
+          <div class="step-title" id="t3">대기 중</div>
+        </div>
+        <div class="step-sub" id="s3"></div>
+      </div>
+
+    </div>
+  </div>
+
+  <div class="footer">트레이딩 복기 자동화</div>
+</div>
+
+<script>
+  const ANNUAL_DS  = '198d99c9-42f0-493c-8d9b-58a9fe58fdee';
+  const MONTHLY_DS = '1231ea7b-b96b-4516-87b7-43db37f5b16a';
+  const MCP_URL    = 'https://mcp.notion.com/mcp';
+
+  let selectedYear = new Date().getFullYear();
+  document.getElementById('year-display').textContent = selectedYear;
+
+  function changeYear(delta) {
+    selectedYear += delta;
+    document.getElementById('year-display').textContent = selectedYear;
+    // 진행 영역 초기화
+    document.getElementById('progress').classList.add('hidden');
+    resetSteps();
+  }
+
+  function resetSteps() {
+    [1,2,3].forEach(n => {
+      document.getElementById(`d${n}`).className = 'dot';
+      document.getElementById(`t${n}`).textContent = '대기 중';
+      document.getElementById(`s${n}`).textContent = '';
+      const l = document.getElementById(`l${n}`);
+      if (l) l.innerHTML = '';
+    });
+    for (let i = 1; i <= 12; i++) {
+      document.getElementById(`m${i}`).className = 'm-chip';
+    }
+  }
+
+  function setStep(n, state, title, sub, url) {
+    document.getElementById(`d${n}`).className = `dot ${state}`;
+    document.getElementById(`t${n}`).textContent = title;
+    if (sub !== undefined) document.getElementById(`s${n}`).textContent = sub;
+    const l = document.getElementById(`l${n}`);
+    if (l && url) {
+      l.innerHTML = `<a class="notion-link" href="${url}" target="_blank">노션에서 열기 →</a>`;
+    }
+  }
+
+  function chip(i, state) {
+    document.getElementById(`m${i}`).className = `m-chip ${state}`;
+  }
+
+  async function callClaude(system, user) {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: system,
+        messages: [{ role: 'user', content: user }],
+        mcp_servers: [{ type: 'url', url: MCP_URL, name: 'notion' }]
+      })
+    });
+    const data = await res.json();
+    return (data.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
+  }
+
+  async function startGenerate() {
+    const btn = document.getElementById('gen-btn');
+    const Y = selectedYear;
+
+    btn.disabled = true;
+    resetSteps();
+    document.getElementById('progress').classList.remove('hidden');
+
+    // ── STEP 1: 연간리포트 ──
+    setStep(1, 'run', `"${Y}년" 연간리포트 확인 중...`);
+    let annualUrl = '';
+    try {
+      const r1 = await callClaude(
+        `연간리포트 DB(data_source_id: ${ANNUAL_DS})에서 정확히 "${Y}년" 제목의 페이지를 검색하세요. 있으면 FOUND:[url], 없으면 아이콘 📊 로 생성 후 CREATED:[url] 형식으로만 응답. 다른 텍스트 절대 금지.`,
+        `"${Y}년" 연간리포트 확인 또는 생성`
+      );
+      if (r1.includes('FOUND:')) {
+        annualUrl = r1.replace('FOUND:', '').trim();
+        setStep(1, 'skip', `"${Y}년" 이미 존재합니다`, '기존 연간리포트를 사용합니다.', annualUrl);
+      } else if (r1.includes('CREATED:')) {
+        annualUrl = r1.replace('CREATED:', '').trim();
+        setStep(1, 'ok', `"${Y}년" 연간리포트 생성 완료!`, '새 연간리포트가 추가됐습니다.', annualUrl);
+      } else {
+        setStep(1, 'ok', `"${Y}년" 연간리포트 처리 완료`);
+      }
+    } catch(e) {
+      setStep(1, 'err', '오류 발생', e.message);
+      btn.disabled = false; return;
+    }
+
+    // ── STEP 2: 월간리포트 1~12월 ──
+    setStep(2, 'run', `${Y}년 1월~12월 생성 중...`);
+    const monthUrls = {};
+    try {
+      for (let i = 1; i <= 12; i++) {
+        chip(i, 'active');
+        const mTitle = `${Y}년 ${i}월`;
+        const r = await callClaude(
+          `월간리포트 DB(data_source_id: ${MONTHLY_DS})에서 정확히 "${mTitle}" 제목의 페이지를 검색하세요. 있으면 FOUND:[url], 없으면 아이콘 📅 로 생성 후 CREATED:[url] 형식으로만 응답. 다른 텍스트 절대 금지.`,
+          `"${mTitle}" 월간리포트 확인 또는 생성`
+        );
+        if (r.includes('FOUND:')) {
+          monthUrls[i] = r.replace('FOUND:', '').trim();
+          chip(i, 'exist');
+        } else if (r.includes('CREATED:')) {
+          monthUrls[i] = r.replace('CREATED:', '').trim();
+          chip(i, 'done');
+        } else {
+          chip(i, 'done');
+        }
+        document.getElementById('s2').textContent = `${mTitle} 완료 (${i}/12)`;
+      }
+      setStep(2, 'ok', `${Y}년 1~12월 생성 완료!`, '모든 월간리포트가 준비됐습니다.');
+    } catch(e) {
+      setStep(2, 'err', '오류 발생', e.message);
+      btn.disabled = false; return;
+    }
+
+    // ── STEP 3: 연간 ↔ 월간 연결 ──
+    setStep(3, 'run', '연간 ↔ 월간 리포트 연결 중...');
+    try {
+      const monthTitles = Array.from({length:12},(_,i)=>`${Y}년 ${i+1}월`).join(', ');
+      const r3 = await callClaude(
+        `연간리포트 DB(${ANNUAL_DS})의 "${Y}년" 페이지와 월간리포트 DB(${MONTHLY_DS})의 다음 페이지들을 "월간리포트" relation 속성으로 모두 연결해주세요: ${monthTitles}. 성공하면 OK, 실패하면 FAIL 로만 응답.`,
+        `"${Y}년" ↔ 1월~12월 전체 relation 연결`
+      );
+      if (r3.includes('FAIL')) {
+        setStep(3, 'err', '연결 실패', '노션에서 수동으로 연결해주세요.');
+      } else {
+        setStep(3, 'ok', '연결 완료!', `${Y}년 ← 1월~12월 모두 연결됐습니다.`);
+      }
+    } catch(e) {
+      setStep(3, 'err', '오류 발생', e.message);
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = '<span>✅</span> 완료 (다시 실행)';
+    setTimeout(() => {
+      btn.innerHTML = '<span>🚀</span> 리포트 만들기';
+    }, 3000);
+  }
+</script>
+</body>
+</html>
